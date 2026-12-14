@@ -1,0 +1,49 @@
+name: Copy the original release files
+
+# Copies every release (APK files, photo packs, version files) of tshi-dev/UrTV and tshi-dev/UrTV-Player into this
+# repository, so BeOUT+ does not depend on them. Runs once when this file is pushed, and again on demand from the
+# Actions tab ("Run workflow"). Releases that are already here are skipped.
+#   tshi-dev/UrTV        photos-*  -> same tag (the TV app downloads photo packs by these names)
+#   tshi-dev/UrTV        others    -> upstream-<tag>
+#   tshi-dev/UrTV-Player any       -> upstream-player-<tag>
+# Every copy is marked pre-release and never "latest", so it can never be offered as a BeOUT+ update.
+
+on:
+  push:
+    paths: ['.github/workflows/mirror-upstream-releases.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          copy() {
+            src="$1"; tag="$2"; dst="$3"
+            if gh release view "$dst" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "skip $dst (already here)"; return; fi
+            dir="$(mktemp -d)"
+            gh release download "$tag" -R "$src" -D "$dir" || true
+            title="$(gh release view "$tag" -R "$src" --json name -q .name || echo "$tag")"
+            notes="Copy of $src release $tag (${title})."
+            if ls "$dir"/* >/dev/null 2>&1; then
+              gh release create "$dst" -R "$GITHUB_REPOSITORY" --title "$dst" --notes "$notes" --prerelease --latest=false "$dir"/*
+            else
+              gh release create "$dst" -R "$GITHUB_REPOSITORY" --title "$dst" --notes "$notes (no files)" --prerelease --latest=false
+            fi
+            echo "copied $src $tag -> $dst ($(ls "$dir" | wc -l) files)"
+            rm -rf "$dir"
+          }
+          for tag in $(gh release list -R tshi-dev/UrTV --limit 500 --json tagName -q '.[].tagName'); do
+            case "$tag" in photos-*) dst="$tag" ;; *) dst="upstream-$tag" ;; esac
+            copy tshi-dev/UrTV "$tag" "$dst"
+          done
+          for tag in $(gh release list -R tshi-dev/UrTV-Player --limit 500 --json tagName -q '.[].tagName'); do
+            copy tshi-dev/UrTV-Player "$tag" "upstream-player-$tag"
+          done
