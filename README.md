@@ -1,3 +1,5 @@
+> **Moved:** BeOUT+ releases now live at https://github.com/BeOUT-Plus/beout-releases. This copy is kept only until the move is checked.
+
 # BeOUT+ releases
 
 Install files for **BeOUT+ TV** and **BeOUT+ Player** (Android TV). This repository holds only the signed APK files
